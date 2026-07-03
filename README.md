@@ -1,10 +1,14 @@
 # fake_winch
 
-It's a fake winch! Also a fake tracker, a fake flying rig, and a fake anything else
-that speaks [PosiStageNet](https://posistage.net/). It sends and receives PSN.
+It's a fake winch! 
 
 Real winches are expensive and lift heavy things over people's heads. This one
 is free and lifts nothing. Neat!
+
+Also a fake tracker, a fake flying rig, and a fake anything else
+that speaks [PosiStageNet](https://posistage.net/).
+
+It sends and listens to PSN.
 
 ## What it does
 
