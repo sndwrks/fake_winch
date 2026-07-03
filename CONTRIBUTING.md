@@ -26,7 +26,7 @@ UI components live in the vendored design-system kit at `src/ui/` (CSS modules +
 
 ## Scope
 
-DMX output and OSC output are permanently out of scope for this tool. Please don't open PRs adding them.
+Other protocols are out of scope for this tool. Please don't open PRs adding them.
 
 ## Before You Open a PR
 
