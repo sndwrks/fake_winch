@@ -1,3 +1,5 @@
+![sndwrks logo](images/sndwrks-square_200px-high.png)
+
 # fake_winch
 
 It's a fake winch! 
@@ -8,7 +10,10 @@ is free and lifts nothing. Neat!
 Also a fake tracker, a fake flying rig, and a fake anything else
 that speaks [PosiStageNet](https://posistage.net/).
 
-It sends and listens to PSN.
+This winch also listens to PSN too.
+
+![server screenshot](images/fake_winch-server.png)
+![client screenshot](images/fake_winch-client.png)
 
 ## What it does
 
