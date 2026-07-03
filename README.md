@@ -1,18 +1,16 @@
 # fake_winch
 
-A fake winch. Also a fake tracker, a fake flying rig, and a fake anything else
-that speaks [PosiStageNet](https://posistage.net/). It sends and receives PSN
-so you can test your show integration without pointing a real motor at anything
-you care about.
+It's a fake winch! Also a fake tracker, a fake flying rig, and a fake anything else
+that speaks [PosiStageNet](https://posistage.net/). It sends and receives PSN.
 
 Real winches are expensive and lift heavy things over people's heads. This one
-is free and lifts nothing. Use it to develop against.
+is free and lifts nothing. Neat!
 
 ## What it does
 
 fake_winch is a desktop app (Tauri 2, Rust + React) with two halves:
 
-**Server** — pretends to be a PSN tracking system:
+**Server**
 
 - Multicasts `PSN_DATA` at 60 Hz and `PSN_INFO` at 1 Hz on
   `236.10.10.10:56565` (configurable)
@@ -21,20 +19,13 @@ fake_winch is a desktop app (Tauri 2, Rust + React) with two halves:
   lissajous, organic wander, waypoint patrol, pendulum swing, or manual
   control
 - Orientation modes: fixed, spin, or face-along-path
-- Dropout simulation — make a tracker go quiet on a schedule, the way real
-  hardware does at the worst possible moment
+- Dropout simulation: make a tracker go quiet on a schedule.
 
-**Client** — pretends to be your media server:
+**Client**
 
 - Listens to any PSN source on the network and shows what it hears
 - Live tracker table plus a 3D plot of everything moving around
-- Packet inspector for staring at raw chunks when something is wrong and
-  nobody will admit whose fault it is
-
-## What it will never do
-
-DMX output and OSC output. Never. It's a PSN tool. If you need those, you
-need a different tool, and that's okay.
+- Packet inspector for staring at raw chunks when something is wrong
 
 ## Requirements
 
