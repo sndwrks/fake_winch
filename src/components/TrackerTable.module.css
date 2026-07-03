@@ -1,0 +1,60 @@
+/* Fixed layout so columns never re-fit as live values change width
+   (e.g. a coordinate flipping negative); header-cell widths define the
+   columns, name absorbs the remainder. */
+.fixed {
+  table-layout: fixed;
+}
+
+.colId {
+  width: 3.5rem;
+}
+
+.colSource {
+  width: 8rem;
+}
+
+.source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-soft);
+}
+
+.colX,
+.colY,
+.colZ {
+  width: 6rem;
+}
+
+.colV {
+  width: 5.5rem;
+}
+
+.colStatus {
+  width: 5rem;
+}
+
+.colAge {
+  width: 5.5rem;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.stale {
+  opacity: 0.45;
+}

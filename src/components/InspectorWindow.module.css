@@ -1,0 +1,8 @@
+/* Full-viewport shell for the standalone inspector window; the inspector
+   fills it and its panes scroll internally. */
+.window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: var(--pad);
+}

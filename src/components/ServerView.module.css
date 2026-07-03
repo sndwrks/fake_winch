@@ -1,0 +1,47 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  flex: 1;
+  min-height: 0;
+}
+
+.loading {
+  color: var(--color-muted);
+  padding: var(--pad);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--pad) var(--pad) var(--gap);
+  border-bottom: var(--border);
+}
+
+.systemName {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-tight);
+}
+
+.status {
+  margin-left: auto;
+}
+
+.error {
+  color: var(--color-warn);
+  font-size: var(--text-sm);
+  padding: 0 var(--pad);
+}
+
+/* The only scrolling region — the controls row above stays pinned. */
+.trackers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--pad) var(--pad);
+}

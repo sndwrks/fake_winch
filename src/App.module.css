@@ -1,0 +1,79 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-tight);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--tracking-label);
+}
+
+.logo {
+  height: 1.5rem;
+  display: block;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.address {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-tight);
+}
+
+/* Tab chips on the left, transport settings (Hz / interface) pushed right. */
+.tabsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.rate {
+  width: 4.5rem;
+}
+
+.iface {
+  max-width: 14rem;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: var(--pad) var(--pad) 0;
+}
+
+/* Tab content sits in a bordered box inset 1rem from the tabs — a
+   page-inset wrapper look. The box itself never scrolls and has
+   no padding — each view's sections pad themselves, so section rules
+   (controls border etc.) run edge-to-edge of the panel. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 0 var(--pad);
+  border: var(--border);
+}
+
+/* forceMount keeps inactive panels in the DOM (it skips the hidden attribute),
+   so hide them off Radix's data-state instead. */
+.panel[data-state="inactive"] {
+  display: none;
+}

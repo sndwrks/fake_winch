@@ -1,0 +1,46 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Chip-style tabs: bordered boxes,
+   lowercase mono, accent border + tinted fill when active. */
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.trigger {
+  padding: 0.4rem 0.8rem;
+  border: var(--border);
+  background: transparent;
+  color: var(--color-text-soft);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-transform: lowercase;
+  transition:
+    color var(--duration-fast) var(--easing-out),
+    background-color var(--duration-fast) var(--easing-out),
+    border-color var(--duration-fast) var(--easing-out);
+}
+
+.trigger:hover {
+  background: var(--color-hover);
+}
+
+.trigger[data-state="active"] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  color: var(--color-text);
+}
+
+.trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.content {
+  color: var(--color-text);
+}

@@ -1,0 +1,63 @@
+.wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.thead {
+  background: var(--color-surface);
+}
+
+.th {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-soft);
+  white-space: nowrap;
+  border-bottom: var(--border);
+}
+
+/* Sortable header affordance — the consumer (DataTable) passes
+   `data-sortable="true"` and an onClick; the label + sort indicator layout
+   lives in the consumer (CSS Modules are scoped). */
+.th[data-sortable="true"] {
+  cursor: pointer;
+  user-select: none;
+}
+
+.th[data-sortable="true"]:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.td {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  border-bottom: var(--border);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child .td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--color-hover);
+}
+
+/* The currently-selected row (e.g. the one open in an edit panel). */
+.table tbody tr[data-active="true"] {
+  background: var(--color-selected);
+}
+
+/* Rows the consumer wires to open a drawer get the pointer affordance. */
+.row[data-clickable="true"] {
+  cursor: pointer;
+}

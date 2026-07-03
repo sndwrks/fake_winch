@@ -1,0 +1,66 @@
+/* One bordered box: canvas fills the top, controls sit in a footer below. */
+.plot {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  border: var(--border);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-tight);
+  padding: var(--gap-tight);
+  border-top: var(--border);
+}
+
+.range {
+  width: 4.5rem;
+}
+
+.canvasWrap {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.canvasWrap canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.labelLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.label,
+.labelStale,
+.axisLabel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding-left: var(--space-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.label {
+  color: var(--color-text);
+}
+
+.labelStale {
+  color: var(--color-muted);
+  opacity: 0.6;
+}
+
+.axisLabel {
+  color: var(--color-muted);
+}

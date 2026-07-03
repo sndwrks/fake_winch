@@ -1,0 +1,126 @@
+/* Fills the inspector window's shell; the panes scroll internally. */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  border: var(--border);
+  padding: var(--pad);
+  background: var(--color-surface);
+  flex: 1;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-tight);
+}
+
+.count {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  margin-left: auto;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  /* Pin the row to the panel's height so the list/detail scroll inside it
+     rather than growing past the border. */
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+  flex: 1;
+  min-height: 12rem;
+}
+
+.list {
+  overflow-y: auto;
+  border: var(--border);
+  margin: 0;
+  padding: 0;
+}
+
+.listItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  border-bottom: var(--border);
+  font-size: var(--text-xs);
+}
+
+.listItem:hover {
+  background: var(--color-hover);
+}
+
+.listItemActive {
+  background: var(--color-selected);
+}
+
+.listRoot {
+  font-weight: var(--font-weight-semibold);
+}
+
+.listMeta {
+  color: var(--color-muted);
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* Natural height inside .detail — the column scrolls, not the children. */
+.tree {
+  flex-shrink: 0;
+  border: var(--border);
+  padding: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.chunkRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.chunkId {
+  color: var(--color-muted);
+}
+
+.chunkName {
+  font-weight: var(--font-weight-semibold);
+}
+
+.chunkSummary {
+  color: var(--color-accent-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chunkLen {
+  color: var(--color-muted);
+  margin-left: auto;
+}
+
+.hex {
+  flex-shrink: 0;
+  border: var(--border);
+  padding: var(--space-2);
+  font-size: var(--text-xs);
+  overflow-x: auto;
+  background: var(--color-surface);
+}
+
+.undecodable {
+  color: var(--color-warn);
+  font-size: var(--text-sm);
+}

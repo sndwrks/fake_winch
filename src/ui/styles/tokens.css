@@ -1,0 +1,233 @@
+/*
+ * tokens.css — the design-system source of truth for the admin frontend.
+ *
+ * Every design value the UI uses is a CSS variable defined here. Components
+ * (CSS Modules under src/components/**) must reference these vars — never a
+ * raw hex, px border, or rem padding — so the whole look is tunable from one
+ * file and dark/light is a swap of the semantic-alias block alone.
+ *
+ * Two layers:
+ *   1. Primitives (:root)          — theme-invariant raw values (the grey ramp,
+ *                                     brand colors, type/space/radius scales).
+ *   2. Semantic aliases            — what components actually consume
+ *                                     (--color-bg, --color-text, --pad, …).
+ *                                     LIGHT lives on :root; DARK overrides only
+ *                                     the color aliases under [data-theme="dark"].
+ *
+ * The theme provider (src/lib/theme.tsx) writes the resolved theme onto
+ * <html data-theme="light|dark">. A pre-paint inline script in __root resolves
+ * `system` before first paint to avoid a flash — so this file needs no
+ * prefers-color-scheme duplication.
+ */
+
+:root {
+  /* ───────── Color primitives: warm-grey 11-step ramp (from the marketing site) ───────── */
+  --color-grey-50: #faf8f4;
+  --color-grey-100: #eae7e2;
+  --color-grey-200: #dad5ce;
+  --color-grey-300: #c7c0b7;
+  --color-grey-400: #b0a89e;
+  --color-grey-500: #9c9388;
+  --color-grey-600: #908a87;
+  --color-grey-700: #6f6864;
+  --color-grey-800: #4d4845;
+  --color-grey-900: #2b2825;
+  --color-grey-950: #161210;
+  --color-surface-white: #ffffff;
+
+  /* ───────── Color primitives: brand ─────────
+     fake_winch accents in the sndwrks lime family — deliberately its own
+     values, adjacent to (not equal to) the cloud lime #c2f280. The dim pair
+     is the dark-mode accent: same family, saturation pulled way down so it
+     doesn't glow against the dark ground. */
+  --color-lime: #9ee02e;
+  --color-lime-soft: #b7e96a;
+  --color-lime-deep: #3d6b00; /* AA-contrast accent text on light surfaces */
+  --color-lime-dim: #a5c95c;
+  --color-lime-dim-soft: #b8d47e;
+
+  /* ───────── Color primitives: status (from the local app's alert palette) ───────── */
+  --color-good: #90be6d;
+  /* Darkened from #f94144 so white text on a danger fill meets WCAG AA
+     (4.5:1) — #f94144 only reached 3.57:1. Still reads as the status red. */
+  --color-warn: #d92d31;
+  --color-caution: #f9c74f;
+  --color-info: #277da1;
+
+  /* ───────── Type families ─────────
+     Roboto Mono (Apache-2.0, self-hosted variable font) everywhere — a mono
+     face suits a network tool; sans and mono resolve to the same family. */
+  --font-sans: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono-wght-regular: 400;
+  --font-mono-wght-bold: 700;
+
+  /* ───────── Type scale (dashboard-tuned — denser than the marketing scale) ───────── */
+  --text-xs: 0.75rem;
+  --line-height-xs: 1.4;
+  --text-sm: 0.875rem;
+  --line-height-sm: 1.45;
+  --text-base: 1rem;
+  --line-height-base: 1.5;
+  --text-lg: 1.25rem;
+  --line-height-lg: 1.4;
+  --text-xl: 1.5rem;
+  --line-height-xl: 1.3;
+  --text-2xl: 2rem;
+  --line-height-2xl: 1.2;
+  --text-3xl: 2.5rem;
+  --line-height-3xl: 1.1;
+
+  /* ───────── Font weights ─────────
+     Roboto Mono is variable (wght 100–700), so the named tiers map to real
+     intermediate weights. */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* ───────── Tracking ───────── */
+  --tracking-tight: -0.01em;
+  --tracking-normal: 0;
+  --tracking-label: 0.05em; /* uppercase eyebrow / field labels */
+
+  /* ───────── Spacing / padding scale (4px base; everything a var) ───────── */
+  --space-0: 0;
+  --space-px: 1px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Named semantic spacing — default component padding is 1rem */
+  --pad: var(--space-4);
+  --pad-tight: var(--space-2);
+  --pad-loose: var(--space-6);
+  --gap: var(--space-3);
+  --gap-tight: var(--space-2);
+
+  /* ───────── Layout constants (from the local app's dimensions) ───────── */
+  --header-height: 2.5rem;
+  --sidebar-collapsed: 4rem;
+  --sidebar-expanded: 12rem;
+  --content-max: 1300px;
+
+  /* ───────── Borders (1px throughout) ───────── */
+  --border-width: 1px;
+  --border: var(--border-width) solid var(--color-rule);
+  --border-strong: var(--border-width) solid var(--color-rule-strong);
+
+  /* ───────── Radius — SQUARE by default ─────────
+     Every component routes its corners through `--radius` (the single knob).
+     It is `none` (square) — the house style. The scale below stays defined only
+     for a deliberate one-off (e.g. a pill badge); nothing uses it by default,
+     so changing `--radius` alone reshapes the entire kit. */
+  --radius-none: 0;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+  --radius: var(--radius-none); /* ← the one knob — all components use var(--radius) */
+
+  /* ───────── Motion ───────── */
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+  --easing-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --easing-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ───────── z-index scale ─────────
+     Radix portals every floating layer to <body>, so DOM nesting is flattened
+     and z-index alone decides stacking. A Select/Popover is frequently opened
+     from INSIDE a modal Dialog, so its content must sit ABOVE the modal overlay
+     — otherwise it renders behind the overlay (invisibly) and the click meant
+     for it dismisses the dialog. Hence: modal < popover < dropdown < toast. */
+  --z-sidebar: 10;
+  --z-sticky: 20;
+  --z-modal: 100;
+  --z-overlay: 110;
+  --z-dropdown: 115;
+  --z-toast: 120;
+
+  /* ═════════ Semantic aliases — LIGHT (default) ═════════ */
+  --color-bg: var(--color-surface-white);
+  --color-surface: var(--color-surface-white);
+  --color-surface-raised: var(--color-surface-white);
+  --color-well: var(--color-grey-100); /* inset control tracks (switch/slider) */
+
+  --color-text: var(--color-grey-950);
+  --color-text-soft: var(--color-grey-800);
+  --color-muted: var(--color-grey-600);
+  --color-on-accent: var(--color-grey-950); /* text/icon sitting on an accent fill */
+
+  --color-rule: var(--color-grey-400);
+  --color-rule-strong: var(--color-grey-500);
+
+  --color-accent: var(--color-lime);
+  --color-accent-soft: var(--color-lime-soft);
+  /* The lime (#9ee02e) as small TEXT on light surfaces doesn't reach AA; the
+     deep lime does — used for accent text (toggle-on, active tab, checked
+     select item). */
+  --color-accent-text: var(--color-lime-deep);
+  --color-accent-ring: rgb(158 224 46 / 0.5);
+  --color-brand: var(--color-lime);
+
+  /* Lightened toward the page bg (grey-100) so the row/ghost hover stays soft —
+     still a step over grey-100 so it remains visible against the page bg. */
+  --color-hover: var(--color-grey-100);
+  --color-active: var(--color-grey-300);
+  /* The active/selected fill (table active row, sidebar active item, toggles,
+     dropdown-checked): the accent knocked down to a tint. */
+  --color-selected: rgb(158 224 46 / 0.25);
+  --color-overlay: rgb(22 18 16 / 0.5); /* modal/scrim backdrop */
+
+  /* Shadows (warm, ink-tinted in light) */
+  --shadow-sm: 0 1px 2px rgb(22 18 16 / 0.08);
+  --shadow-md: 0 4px 12px -2px rgb(22 18 16 / 0.14);
+  --shadow-lg: 0 8px 24px -8px rgb(22 18 16 / 0.18);
+  --shadow-focus: 0 0 0 2px var(--color-accent-ring);
+}
+
+/* ═════════ Semantic aliases — DARK (override colors only) ═════════ */
+:root[data-theme="dark"] {
+  --color-bg: var(--color-grey-900);
+  --color-surface: var(--color-grey-900);
+  --color-surface-raised: var(--color-surface); /* layered panels separate via border + shadow */
+  --color-well: var(--color-grey-950);
+
+  --color-text: var(--color-grey-100);
+  --color-text-soft: var(--color-grey-300);
+  --color-muted: var(--color-grey-500);
+  --color-on-accent: var(--color-grey-950);
+
+  --color-rule: var(--color-grey-800);
+  --color-rule-strong: var(--color-grey-700);
+
+  --color-accent: var(--color-lime-dim);
+  --color-accent-soft: var(--color-lime-dim-soft);
+  /* On dark surfaces the dim lime still clears AA, so accent text stays the
+     accent here. */
+  --color-accent-text: var(--color-accent);
+  --color-accent-ring: rgb(165 201 92 / 0.45);
+  --color-brand: var(--color-lime);
+
+  /* Knocked down from grey-800 — a full grey-800 row highlight was too loud on
+     the grey-900 dark surface; this sits halfway between surface and grey-800. */
+  --color-hover: color-mix(in srgb, var(--color-grey-800) 50%, var(--color-grey-900));
+  --color-active: var(--color-grey-700);
+  /* Darker/deeper accent tint on dark so the active row + sidebar item read
+     clearly against the dark surface. */
+  --color-selected: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  --color-overlay: rgb(0 0 0 / 0.65);
+
+  /* Shadows go black + deeper on a dark ground */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+}

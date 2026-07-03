@@ -1,0 +1,31 @@
+[package]
+name = "fake_winch"
+version = "0.1.0"
+description = "PosiStageNet client and server test tool"
+authors = ["sndwrks"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "fake_winch_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
+tokio-util = "0.7"
+socket2 = { version = "0.5", features = ["all"] }
+log = "0.4"
+tauri-plugin-log = "2"
+dirs = "6"
+if-addrs = "0.13"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

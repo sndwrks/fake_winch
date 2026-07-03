@@ -1,0 +1,65 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: 100%;
+  min-height: 0;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--pad) var(--pad) var(--gap);
+  border-bottom: var(--border);
+}
+
+.meta {
+  display: flex;
+  gap: var(--gap);
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.error {
+  color: var(--color-warn);
+  font-size: var(--text-sm);
+  padding: 0 var(--pad);
+}
+
+/* Fills the space under the pinned controls row; the plot column stretches to
+   full height while the table column scrolls on its own. */
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--pad) var(--pad);
+}
+
+/* Left column — the tracker table, scrolling on its own. */
+.table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 1100px) {
+  /* Stacked: the whole region scrolls again and the plot keeps its min height. */
+  .content {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    align-items: start;
+    overflow-y: auto;
+  }
+
+  .table {
+    overflow-y: visible;
+  }
+}
