@@ -105,6 +105,11 @@ mod tests {
 
     /// End-to-end socket loopback: a real multicast send must arrive on a real
     /// :56565 multicast listener on this machine and decode back intact.
+    ///
+    /// Ignored by default — it needs working IPv4 multicast loopback on a real
+    /// interface, which hosted CI runners (macOS/Windows especially) don't
+    /// provide. Run locally with `cargo test -- --ignored`.
+    #[ignore = "requires multicast loopback; run locally with --ignored"]
     #[tokio::test]
     async fn multicast_loopback_roundtrip() {
         let receiver = bind_multicast_socket(None).expect("bind multicast listener");
