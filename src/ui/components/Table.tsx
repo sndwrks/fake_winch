@@ -4,9 +4,8 @@ import styles from "./Table.module.css";
 
 /**
  * Presentational table primitives — the design-system look for tabular data.
- * Data binding (columns → rows) lives in the consumer (the admin app's
- * resourcePage factory composes these). `<Table>` wraps the element in a
- * horizontally-scrolling, bordered container.
+ * Data binding (columns → rows) lives in the consumer. `<Table>` wraps the
+ * element in a horizontally-scrolling, bordered container.
  */
 export function Table({ className, ...props }: ComponentProps<"table">) {
   return (
