@@ -99,8 +99,8 @@ const GLYPH: Record<ThemeChoice, (props: { "aria-hidden"?: boolean }) => ReactNo
 
 export interface ThemeToggleProps extends Omit<ButtonProps, "onClick" | "children"> {
   /**
-   * Accessible labels per choice, passed in already-translated — the kit stays
-   * string-free (the app owns i18next). When omitted, fall back to a plain
+   * Accessible labels per choice, passed in as strings — the kit stays
+   * string-free (the app owns its copy). When omitted, fall back to a plain
    * `aria-label` prop. One of the two is required for an accessible name.
    */
   labels?: Record<ThemeChoice, string>;

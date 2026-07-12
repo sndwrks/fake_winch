@@ -9,8 +9,8 @@ export interface BadgeProps extends ComponentProps<"span"> {
 }
 
 /**
- * Small inline status pill / tag. Used for row badges (e.g. an `is_sndwrks`
- * flag, an invoice status) and filter chips. Variants map to the status tokens.
+ * Small inline status pill / tag. Used for row badges (e.g. a connection or
+ * tracker status) and filter chips. Variants map to the status tokens.
  */
 export function Badge({ variant = "default", className, ...props }: BadgeProps) {
   return <span className={cx(styles.badge, styles[variant], className)} {...props} />;
