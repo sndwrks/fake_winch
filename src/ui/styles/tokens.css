@@ -1,10 +1,10 @@
 /*
- * tokens.css — the design-system source of truth for the admin frontend.
+ * tokens.css — the design-system source of truth for the UI kit.
  *
  * Every design value the UI uses is a CSS variable defined here. Components
- * (CSS Modules under src/components/**) must reference these vars — never a
- * raw hex, px border, or rem padding — so the whole look is tunable from one
- * file and dark/light is a swap of the semantic-alias block alone.
+ * (CSS Modules under src/ui/**) must reference these vars — never a raw hex,
+ * px border, or rem padding — so the whole look is tunable from one file and
+ * dark/light is a swap of the semantic-alias block alone.
  *
  * Two layers:
  *   1. Primitives (:root)          — theme-invariant raw values (the grey ramp,
@@ -14,14 +14,14 @@
  *                                     LIGHT lives on :root; DARK overrides only
  *                                     the color aliases under [data-theme="dark"].
  *
- * The theme provider (src/lib/theme.tsx) writes the resolved theme onto
- * <html data-theme="light|dark">. A pre-paint inline script in __root resolves
- * `system` before first paint to avoid a flash — so this file needs no
+ * The theme provider (src/ui/theme.tsx) writes the resolved theme onto
+ * <html data-theme="light|dark">. Resolving `system` before first paint (to
+ * avoid a flash) is the app entry point's job — so this file needs no
  * prefers-color-scheme duplication.
  */
 
 :root {
-  /* ───────── Color primitives: warm-grey 11-step ramp (from the marketing site) ───────── */
+  /* ───────── Color primitives: warm-grey 11-step ramp ───────── */
   --color-grey-50: #faf8f4;
   --color-grey-100: #eae7e2;
   --color-grey-200: #dad5ce;
@@ -36,17 +36,16 @@
   --color-surface-white: #ffffff;
 
   /* ───────── Color primitives: brand ─────────
-     fake_winch accents in the sndwrks lime family — deliberately its own
-     values, adjacent to (not equal to) the cloud lime #c2f280. The dim pair
-     is the dark-mode accent: same family, saturation pulled way down so it
-     doesn't glow against the dark ground. */
+     fake_winch accents in the sndwrks lime family. The dim pair is the
+     dark-mode accent: same family, saturation pulled way down so it doesn't
+     glow against the dark ground. */
   --color-lime: #9ee02e;
   --color-lime-soft: #b7e96a;
   --color-lime-deep: #3d6b00; /* AA-contrast accent text on light surfaces */
   --color-lime-dim: #a5c95c;
   --color-lime-dim-soft: #b8d47e;
 
-  /* ───────── Color primitives: status (from the local app's alert palette) ───────── */
+  /* ───────── Color primitives: status ───────── */
   --color-good: #90be6d;
   /* Darkened from #f94144 so white text on a danger fill meets WCAG AA
      (4.5:1) — #f94144 only reached 3.57:1. Still reads as the status red. */
@@ -62,7 +61,7 @@
   --font-mono-wght-regular: 400;
   --font-mono-wght-bold: 700;
 
-  /* ───────── Type scale (dashboard-tuned — denser than the marketing scale) ───────── */
+  /* ───────── Type scale (denser, tuned for control-dense panels) ───────── */
   --text-xs: 0.75rem;
   --line-height-xs: 1.4;
   --text-sm: 0.875rem;
@@ -112,10 +111,8 @@
   --gap: var(--space-3);
   --gap-tight: var(--space-2);
 
-  /* ───────── Layout constants (from the local app's dimensions) ───────── */
+  /* ───────── Layout constants ───────── */
   --header-height: 2.5rem;
-  --sidebar-collapsed: 4rem;
-  --sidebar-expanded: 12rem;
   --content-max: 1300px;
 
   /* ───────── Borders (1px throughout) ───────── */
@@ -148,7 +145,6 @@
      from INSIDE a modal Dialog, so its content must sit ABOVE the modal overlay
      — otherwise it renders behind the overlay (invisibly) and the click meant
      for it dismisses the dialog. Hence: modal < popover < dropdown < toast. */
-  --z-sidebar: 10;
   --z-sticky: 20;
   --z-modal: 100;
   --z-overlay: 110;
@@ -182,8 +178,8 @@
      still a step over grey-100 so it remains visible against the page bg. */
   --color-hover: var(--color-grey-100);
   --color-active: var(--color-grey-300);
-  /* The active/selected fill (table active row, sidebar active item, toggles,
-     dropdown-checked): the accent knocked down to a tint. */
+  /* The active/selected fill (table active row, toggles, dropdown-checked):
+     the accent knocked down to a tint. */
   --color-selected: rgb(158 224 46 / 0.25);
   --color-overlay: rgb(22 18 16 / 0.5); /* modal/scrim backdrop */
 
@@ -221,8 +217,8 @@
      the grey-900 dark surface; this sits halfway between surface and grey-800. */
   --color-hover: color-mix(in srgb, var(--color-grey-800) 50%, var(--color-grey-900));
   --color-active: var(--color-grey-700);
-  /* Darker/deeper accent tint on dark so the active row + sidebar item read
-     clearly against the dark surface. */
+  /* Darker/deeper accent tint on dark so the active row reads clearly against
+     the dark surface. */
   --color-selected: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
   --color-overlay: rgb(0 0 0 / 0.65);
 

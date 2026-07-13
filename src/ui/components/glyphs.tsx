@@ -1,10 +1,9 @@
 /**
  * Internal inline SVG glyphs for primitive indicators (chevrons, check, close).
  *
- * Deliberately NOT FontAwesome: the kit stays dependency-free and these glyphs
- * inherit `currentColor` + `1em` sizing so they match surrounding text. The
- * app-level FontAwesome Sharp `Icon` registry (for nav/content icons) is a
- * separate concern. Sharp, 1.5px strokes to match the minimal aesthetic.
+ * Deliberately dependency-free: these glyphs inherit `currentColor` + `1em`
+ * sizing so they match surrounding text. Any richer icon set is the app's own
+ * concern. Sharp, 1.5px strokes to match the minimal aesthetic.
  */
 import type { SVGProps } from "react";
 

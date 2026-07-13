@@ -9,8 +9,7 @@ export interface HeaderProps {
   actions?: ReactNode;
 }
 
-// Full-width top bar: brand left, actions right. Pairs with AppShell's `header`
-// slot — it spans both the sidebar and main columns.
+// Full-width top bar: brand left, actions right. Spans the full window width.
 export function Header({ brand, actions }: HeaderProps) {
   return (
     <header className={styles.header}>
