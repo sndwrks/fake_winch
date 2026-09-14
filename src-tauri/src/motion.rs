@@ -253,6 +253,46 @@ pub fn compute_motion(config: &TrackerConfig, t: f32) -> Kinematics {
             }
             k
         }
+
+        MotionPattern::Linear {
+            axis,
+            start_m,
+            end_m,
+            speed_mps,
+        } => {
+            let d = [
+                end_m[0] - start_m[0],
+                end_m[1] - start_m[1],
+                end_m[2] - start_m[2],
+            ];
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if len <= f32::EPSILON || *speed_mps <= 0.0 {
+                return Kinematics::at_rest([0.0; 3]);
+            }
+            // Triangle-wave progress along the track, smoothstep-eased. The
+            // sign of dp_dt flips on the return leg so SPEED points backwards
+            // when the track runs back towards its start.
+            let leg_time = len / speed_mps;
+            let cycle = 2.0 * leg_time;
+            let tau = t.rem_euclid(cycle);
+            let outbound = tau <= leg_time;
+            let p = if outbound {
+                tau / leg_time
+            } else {
+                (cycle - tau) / leg_time
+            };
+            let dp_dt = if outbound { 1.0 } else { -1.0 } / leg_time;
+
+            let i = axis.index();
+            let mut k = Kinematics::at_rest([0.0; 3]);
+            k.pos[i] = len * smoothstep(p);
+            k.vel[i] = len * smoothstep_derivative(p) * dp_dt;
+            k.accel[i] = len * smoothstep_second_derivative(p) * dp_dt * dp_dt;
+            let mut target = [0.0; 3];
+            target[i] = if outbound { len } else { 0.0 };
+            k.target = Some(target);
+            k
+        }
     }
 }
 
@@ -483,6 +523,123 @@ mod tests {
         let peak_z = compute_motion(&config_z, 1.0);
         assert!((peak_z.pos[0] - 1.0).abs() < 1e-3);
         assert!(peak_z.pos[2] > 3.0);
+    }
+
+    fn linear(axis: Axis, start_m: [f32; 3], end_m: [f32; 3], speed_mps: f32) -> TrackerConfig {
+        tracker(MotionPattern::Linear {
+            axis,
+            start_m,
+            end_m,
+            speed_mps,
+        })
+    }
+
+    #[test]
+    fn linear_reports_scalar_distance_on_one_axis() {
+        // 10 m of travel at 1 m/s → 10 s per leg, 20 s per cycle.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 1.0);
+        assert_analytic_derivatives(&config, &[0.7, 3.0, 9.4, 12.5, 18.2]);
+
+        for &t in &[0.0, 20.0, 40.0] {
+            assert!(compute_motion(&config, t).pos[0].abs() < 1e-3, "t={t}");
+        }
+        // Half a cycle in, it is parked at the far end.
+        assert!((compute_motion(&config, 10.0).pos[0] - 10.0).abs() < 1e-3);
+
+        // Off-axis components are hard zero, the on-axis value stays in 0..=L,
+        // and the base position (1,2,3) never leaks through.
+        for step in 0..200 {
+            let k = compute_motion(&config, step as f32 * 0.1);
+            assert_eq!([k.pos[1], k.pos[2]], [0.0, 0.0]);
+            assert_eq!([k.vel[1], k.vel[2]], [0.0, 0.0]);
+            assert_eq!([k.accel[1], k.accel[2]], [0.0, 0.0]);
+            assert!((-1e-3..=10.0 + 1e-3).contains(&k.pos[0]));
+        }
+
+        // Same travel, reported on Z instead.
+        let on_z = linear(Axis::Z, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 1.0);
+        let k = compute_motion(&on_z, 10.0);
+        assert_eq!([k.pos[0], k.pos[1]], [0.0, 0.0]);
+        assert!((k.pos[2] - 10.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn linear_length_is_the_diagonal() {
+        // (0,0,0) → (10,10,0) is √200 ≈ 14.142 m of track, not 10.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 10.0, 0.0], 2.0);
+        let len = 200f32.sqrt();
+        let leg = len / 2.0;
+        assert!((compute_motion(&config, leg).pos[0] - len).abs() < 1e-3);
+        assert!(compute_motion(&config, 2.0 * leg).pos[0].abs() < 1e-3);
+        // Peak speed is 1.5× the average, average being what speed_mps means.
+        let peak = compute_motion(&config, leg / 2.0).vel[0];
+        assert!((peak - 3.0).abs() < 1e-3, "peak speed {peak}");
+    }
+
+    #[test]
+    fn linear_velocity_reverses_and_target_flips() {
+        let config = linear(Axis::Y, [0.0, 0.0, 0.0], [6.0, 0.0, 0.0], 1.0);
+        // Leg time 6 s: outbound heads for 6.0, return heads for 0.0.
+        let out = compute_motion(&config, 3.0);
+        assert!(out.vel[1] > 0.0);
+        assert_eq!(out.target, Some([0.0, 6.0, 0.0]));
+        let back = compute_motion(&config, 9.0);
+        assert!(back.vel[1] < 0.0);
+        assert_eq!(back.target, Some([0.0; 3]));
+        // Eased to a stop at both ends.
+        assert!(compute_motion(&config, 0.0).vel[1].abs() < 1e-4);
+        assert!(compute_motion(&config, 6.0).vel[1].abs() < 1e-4);
+    }
+
+    #[test]
+    fn linear_degenerate_configs_rest_at_zero() {
+        let zero_length = linear(Axis::X, [4.0, 5.0, 6.0], [4.0, 5.0, 6.0], 1.0);
+        let stopped = linear(Axis::X, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 0.0);
+        for config in [zero_length, stopped] {
+            let k = compute_motion(&config, 7.5);
+            assert_eq!(k.pos, [0.0; 3]);
+            assert_eq!(k.vel, [0.0; 3]);
+            assert_eq!(k.accel, [0.0; 3]);
+            assert_eq!(k.target, None);
+        }
+    }
+
+    /// Sweep `compute_motion` on a fixed sample grid, the way the engine and
+    /// the UI poll do, and return the observed (min, max) on one axis.
+    fn sweep(config: &TrackerConfig, axis: usize, rate_hz: u32, seconds: f32) -> (f32, f32) {
+        let mut min = f32::INFINITY;
+        let mut max = f32::NEG_INFINITY;
+        for n in 0..(rate_hz as f32 * seconds) as u32 {
+            let pos = compute_motion(config, n as f32 / rate_hz as f32).pos[axis];
+            min = min.min(pos);
+            max = max.max(pos);
+        }
+        (min, max)
+    }
+
+    /// A *sampled* linear stream still reaches both ends of the track.
+    ///
+    /// This guards a bug report that wasn't one: a 0..10 m track looked like it
+    /// turned around at 8.9 and 1.04, read off the packet inspector — which
+    /// shows a 0.33 s window of a 10 s leg and only advances when you click
+    /// refresh. Inverting smoothstep puts those two values at p ≈ 0.79 and
+    /// p ≈ 0.20, i.e. mid-sweep samples, not extremes. Smoothstep is flat at
+    /// both ends, so any *regular* sampling lands on them to well under a
+    /// millimetre.
+    #[test]
+    fn linear_sampled_stream_reaches_both_endpoints() {
+        // The engine's own grid: 60 Hz, three full out-and-back cycles.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        let (min, max) = sweep(&config, 0, 60, 60.0);
+        assert!(min <= 1e-3, "never reached the start: min {min}");
+        assert!(max >= 10.0 - 1e-3, "never reached the end: max {max}");
+
+        // A track whose turnarounds never land on a sample instant, sampled at
+        // the 30 Hz live-readout rate: still within a millimetre of both ends.
+        let awkward = linear(Axis::X, [0.0, 0.0, 0.0], [7.37, 0.0, 0.0], 1.13);
+        let (min, max) = sweep(&awkward, 0, 30, 120.0);
+        assert!(min <= 1e-3, "never reached the start: min {min}");
+        assert!(max >= 7.37 - 1e-3, "never reached the end: max {max}");
     }
 
     #[test]

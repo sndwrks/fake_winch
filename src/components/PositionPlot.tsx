@@ -372,6 +372,18 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
 
   const resetView = () => handleRef.current?.controls.reset();
 
+  // The default ±5 m frustum clips anything larger: a 0..10 m linear track
+  // leaves the frame partway out and comes back, which reads as the motion
+  // turning around early. Snap the range to enclose every plotted point.
+  // User-triggered rather than continuous, so it never fights a typed range.
+  const fitRange = () => {
+    let extent = 0;
+    for (const { tracker } of flatRef.current) {
+      for (const coord of tracker.position) extent = Math.max(extent, Math.abs(coord));
+    }
+    setRangeM(Math.max(1, Math.ceil(extent * 1.05)));
+  };
+
   return (
     <div className={styles.plot}>
       <div ref={containerRef} className={styles.canvasWrap} aria-label="3D tracker position plot">
@@ -391,6 +403,9 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
             if (!Number.isNaN(value) && value > 0) setRangeM(value);
           }}
         />
+        <Button size="sm" onClick={fitRange} disabled={flatRef.current.length === 0}>
+          fit
+        </Button>
         <Button
           size="sm"
           variant={trailsOn ? "primary" : "default"}

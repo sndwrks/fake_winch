@@ -65,6 +65,8 @@ function defaultMotion(type: string): MotionPattern {
       };
     case "pendulum":
       return { type: "pendulum", lengthM: 3, maxAngleDeg: 25, periodS: 4, azimuthDeg: 0 };
+    case "linear":
+      return { type: "linear", axis: "x", startM: [0, 0, 0], endM: [10, 0, 0], speedMps: 1 };
     default:
       return { type: "manual" };
   }
@@ -269,6 +271,44 @@ function MotionParams({
           <NumberField label="azimuth °" step={15} value={motion.azimuthDeg} onChange={(v) => onChange({ ...motion, azimuthDeg: v })} />
         </div>
       );
+    case "linear": {
+      // The endpoints only set the travel length — the tracker reports that
+      // distance as a scalar — so show the length the two of them work out to.
+      const [dx, dy, dz] = [0, 1, 2].map((i) => motion.endM[i] - motion.startM[i]);
+      const lengthM = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      return (
+        <div className={styles.paramsStack}>
+          <div className={styles.params}>
+            <Vec3Field label="start m" value={motion.startM} onChange={(v) => onChange({ ...motion, startM: v })} />
+          </div>
+          <div className={styles.params}>
+            <Vec3Field label="end m" value={motion.endM} onChange={(v) => onChange({ ...motion, endM: v })} />
+          </div>
+          <div className={styles.params}>
+            <Label>axis</Label>
+            <Select
+              value={motion.axis}
+              onValueChange={(axis) => onChange({ ...motion, axis: axis as Axis })}
+            >
+              <SelectTrigger aria-label="Linear axis" className={styles.axisSelect}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AXES.map((axis) => (
+                  <SelectItem key={axis} value={axis}>
+                    {axis}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <NumberField label="speed m/s" min={0} value={motion.speedMps} onChange={(v) => onChange({ ...motion, speedMps: v })} />
+            <span className={styles.derived}>
+              length {formatMeters(lengthM)} m · base position unused
+            </span>
+          </div>
+        </div>
+      );
+    }
   }
 }
 
@@ -346,6 +386,7 @@ export function TrackerEditor({
             <SelectItem value="wander">wander</SelectItem>
             <SelectItem value="waypoint">waypoint</SelectItem>
             <SelectItem value="pendulum">pendulum</SelectItem>
+            <SelectItem value="linear">linear</SelectItem>
           </SelectContent>
         </Select>
 
@@ -424,33 +465,40 @@ export function TrackerEditor({
         ) : null}
       </div>
 
-      <hr className={styles.divider} />
+      {/* compute_motion ignores config.position for Linear — it reports
+          travelled distance as a scalar on one axis — so the base sliders
+          would be dead controls. See models.rs MotionPattern::Linear. */}
+      {motion.type === "linear" ? null : (
+        <>
+          <hr className={styles.divider} />
 
-      <div className={styles.axes}>
-        {AXES.map((axis, axisIndex) => (
-          <div key={axis} className={styles.axis}>
-            <Label className={styles.axisLabel}>
-              {baseLabel} {axis}
-            </Label>
-            <Slider
-              aria-label={`${tracker.name} ${axis} position`}
-              min={-POSITION_RANGE_M}
-              max={POSITION_RANGE_M}
-              step={0.01}
-              value={[tracker.position[axisIndex]]}
-              onValueChange={([value]) => setAxisValue(axisIndex, value)}
-            />
-            <Input
-              type="number"
-              step="0.1"
-              className={styles.number}
-              value={tracker.position[axisIndex]}
-              aria-label={`${tracker.name} ${axis} position input`}
-              onChange={(e) => setAxisValue(axisIndex, e.target.valueAsNumber)}
-            />
+          <div className={styles.axes}>
+            {AXES.map((axis, axisIndex) => (
+              <div key={axis} className={styles.axis}>
+                <Label className={styles.axisLabel}>
+                  {baseLabel} {axis}
+                </Label>
+                <Slider
+                  aria-label={`${tracker.name} ${axis} position`}
+                  min={-POSITION_RANGE_M}
+                  max={POSITION_RANGE_M}
+                  step={0.01}
+                  value={[tracker.position[axisIndex]]}
+                  onValueChange={([value]) => setAxisValue(axisIndex, value)}
+                />
+                <Input
+                  type="number"
+                  step="0.1"
+                  className={styles.number}
+                  value={tracker.position[axisIndex]}
+                  aria-label={`${tracker.name} ${axis} position input`}
+                  onChange={(e) => setAxisValue(axisIndex, e.target.valueAsNumber)}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 }

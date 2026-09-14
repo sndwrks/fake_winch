@@ -60,6 +60,17 @@ pub enum MotionPattern {
         period_s: f32,
         azimuth_deg: f32,
     },
+    /// Scenic track: shuttles back and forth along the line from `start_m` to
+    /// `end_m`, but reports a single scalar — distance travelled along the
+    /// track — on `axis`, the way a track encoder does. The other two axes are
+    /// 0 and the base position is ignored; the endpoints only define the travel
+    /// length. Smoothstep-eased; `speed_mps` is average speed, peak is 1.5×.
+    Linear {
+        axis: Axis,
+        start_m: [f32; 3],
+        end_m: [f32; 3],
+        speed_mps: f32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,6 +242,8 @@ pub struct ClientSnapshot {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PacketRecord {
+    /// Stable capture id — see `RawPacket::seq`.
+    pub seq: u64,
     pub src_addr: String,
     pub age_ms: u64,
     pub size: usize,

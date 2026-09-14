@@ -109,6 +109,7 @@ pub fn get_recent_packets(state: State<AppState>, limit: usize) -> Result<Vec<Pa
                 None => "undecodable".to_string(),
             };
             PacketRecord {
+                seq: packet.seq,
                 src_addr: packet.src.clone(),
                 age_ms: now.duration_since(packet.received).as_millis() as u64,
                 size: packet.bytes.len(),

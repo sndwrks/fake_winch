@@ -60,7 +60,7 @@ pub async fn start(
 
     let socket = bind_send_socket(interface_ip)?;
     let tick_interval = Duration::from_micros(1_000_000 / data_rate_hz);
-    let ui_decimation = (data_rate_hz / UI_RATE_HZ).max(1);
+    let ui_interval = Duration::from_micros(1_000_000 / UI_RATE_HZ);
 
     let dest = format!("{}:{}", psn::DEFAULT_MULTICAST_ADDR, psn::DEFAULT_PORT);
     info!("PSN server transmitting to {dest} at {data_rate_hz} Hz");
@@ -71,6 +71,7 @@ pub async fn start(
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut tick: u64 = 0;
         let mut frame_id: u8 = 0;
+        let mut next_ui_at = Duration::ZERO;
 
         loop {
             tokio::select! {
@@ -138,8 +139,15 @@ pub async fn start(
                         }
                     }
 
-                    // Live positions for the UI poll at ~30 Hz
-                    if tick % ui_decimation == 0 {
+                    // Live positions for the UI poll at ~30 Hz, gated on
+                    // elapsed wall time rather than a tick count. `tick` only
+                    // advances on *processed* ticks (MissedTickBehavior::Skip
+                    // drops the rest), and a decimation derived from the
+                    // configured rate collapses to 1 below 30 Hz — which
+                    // pinned the "30 Hz" slot to data_rate_hz at low rates and
+                    // let it sag below 30 Hz whenever the loop fell behind.
+                    if elapsed >= next_ui_at {
+                        next_ui_at = elapsed + ui_interval;
                         if let Ok(mut slot) = live_positions.lock() {
                             *slot = ui_positions;
                         }

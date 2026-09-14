@@ -25,7 +25,8 @@ fake_winch is a desktop app (Tauri 2, Rust + React) with two halves:
   `236.10.10.10:56565` (configurable)
 - Any number of trackers, each with position, orientation, and validity
 - Motion patterns so your trackers actually move: sine bounce, circle,
-  lissajous, organic wander, waypoint patrol, pendulum swing, or manual
+  lissajous, organic wander, waypoint patrol, pendulum swing, linear scenic
+  track (reports distance along the track as a single value), or manual
   control
 - Orientation modes: fixed, spin, or face-along-path
 - Dropout simulation: make a tracker go quiet on a schedule.

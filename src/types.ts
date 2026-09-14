@@ -17,7 +17,10 @@ export type MotionPattern =
       maxAngleDeg: number;
       periodS: number;
       azimuthDeg: number;
-    };
+    }
+  // Reports distance travelled along the track as a scalar on `axis` — the
+  // other two axes are 0 and `position` is ignored. See models.rs.
+  | { type: "linear"; axis: Axis; startM: Vec3; endM: Vec3; speedMps: number };
 
 export type OriMode =
   | { type: "none" }
@@ -105,6 +108,8 @@ export interface ChunkNode {
 }
 
 export interface PacketRecord {
+  /** Stable capture id — survives refreshes, unlike a list index. */
+  seq: number;
   srcAddr: string;
   ageMs: number;
   size: number;
