@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { typedListen } from "../lib/events.ts";
-import { publishLivePositions } from "../lib/liveStore.ts";
+import { publishLiveTrackers } from "../lib/liveStore.ts";
 import { usePoll } from "./usePoll.ts";
 import type {
   LiveTracker,
@@ -30,8 +30,7 @@ export function useServer() {
   // TrackerEditor (sliders/selects) at 30 Hz, which leaks WebKit memory.
   usePoll(
     async () => {
-      const trackers = await invoke<LiveTracker[]>("get_live_positions");
-      publishLivePositions(new Map(trackers.map((t) => [t.id, t.position])));
+      publishLiveTrackers(await invoke<LiveTracker[]>("get_live_positions"));
     },
     33,
     status.running,
@@ -48,7 +47,7 @@ export function useServer() {
   const stop = useCallback(async () => {
     try {
       await invoke("stop_server");
-      publishLivePositions(new Map());
+      publishLiveTrackers([]);
     } catch (e) {
       setStatus((s) => ({ ...s, error: String(e) }));
     }

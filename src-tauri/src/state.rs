@@ -1,5 +1,6 @@
 use crate::models::{AppSettings, ClientSnapshot, LiveTracker};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -10,9 +11,20 @@ pub struct EngineHandle {
 
 /// A received packet retained for the inspector.
 pub struct RawPacket {
+    /// Monotonic capture id. The inspector pins its selection to this: the log
+    /// is a small ring buffer, so a list index points at a different packet
+    /// after every refresh.
+    pub seq: u64,
     pub bytes: Vec<u8>,
     pub src: String,
     pub received: Instant,
+}
+
+static PACKET_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Next capture id, never reused — including across client restarts.
+pub fn next_packet_seq() -> u64 {
+    PACKET_SEQ.fetch_add(1, Ordering::Relaxed)
 }
 
 pub const PACKET_LOG_CAPACITY: usize = 50;

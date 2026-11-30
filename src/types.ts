@@ -17,7 +17,10 @@ export type MotionPattern =
       maxAngleDeg: number;
       periodS: number;
       azimuthDeg: number;
-    };
+    }
+  // Reports distance travelled along the track as a scalar on `axis` — the
+  // other two axes are 0 and `position` is ignored. See models.rs.
+  | { type: "linear"; axis: Axis; startM: Vec3; endM: Vec3; speedMps: number };
 
 export type OriMode =
   | { type: "none" }
@@ -69,6 +72,19 @@ export interface ClientStatus {
 export interface LiveTracker {
   id: number;
   position: Vec3;
+  /** False during a dropout blackout — the position is still advancing, but
+      nothing is on the wire. See models.rs. */
+  transmitting: boolean;
+}
+
+/** A tracker's reported path, drawn in the plot as a reference track. */
+export interface TrackGuide {
+  id: number;
+  name: string;
+  kind: "linear" | "waypoint";
+  /** Polyline in reported space — for linear that is origin → len·axis, not
+      startM → endM. See motion.rs reported_track. */
+  points: Vec3[];
 }
 
 export interface TrackerData {
@@ -105,6 +121,8 @@ export interface ChunkNode {
 }
 
 export interface PacketRecord {
+  /** Stable capture id — survives refreshes, unlike a list index. */
+  seq: number;
   srcAddr: string;
   ageMs: number;
   size: number;

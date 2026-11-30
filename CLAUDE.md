@@ -17,7 +17,7 @@ npm test              # cargo test in src-tauri
 - `psn/` — PSN wire protocol: `encode.rs`, `decode.rs`, constants in `mod.rs` (multicast `236.10.10.10:56565`, little-endian, 1500-byte max packet)
 - `server_engine.rs` — multicasts `PSN_DATA` @ 60 Hz, `PSN_INFO` @ 1 Hz
 - `client_engine.rs` — listens to PSN sources on the network
-- `motion.rs` — motion pattern math (sine, circle, lissajous, wander, waypoint, pendulum)
+- `motion.rs` — motion pattern math (sine, circle, lissajous, wander, waypoint, pendulum, linear)
 - `models.rs` — `TrackerConfig`, `MotionPattern`, `OriMode`, `Dropout`; serde camelCase-tagged enums shared with the frontend
 - `commands/` — Tauri commands (client, server, settings, window)
 

@@ -1,5 +1,5 @@
 use crate::config;
-use crate::models::{LiveTracker, ServerConfig, ServerStatus, TrackerConfig};
+use crate::models::{LiveTracker, ServerConfig, ServerStatus, TrackGuide, TrackerConfig};
 use crate::server_engine;
 use crate::state::{AppState, EngineHandle};
 
@@ -70,6 +70,36 @@ pub fn get_live_positions(state: State<AppState>) -> Result<Vec<LiveTracker>, St
     Ok(live.clone())
 }
 
+/// The reference paths the configured trackers trace, for the plot to draw.
+/// Config-derived, so it is meaningful only for trackers this app is sending:
+/// empty while the server is stopped, so the client plot never draws a track
+/// over unrelated remote sources. Changes only when the config or running
+/// state does, so the UI polls it slowly.
+#[tauri::command]
+pub fn get_track_guides(state: State<AppState>) -> Result<Vec<TrackGuide>, String> {
+    let running = {
+        let server = state.server.lock().map_err(|e| e.to_string())?;
+        server.is_some()
+    };
+    if !running {
+        return Ok(Vec::new());
+    }
+    let settings = state.settings.lock().map_err(|e| e.to_string())?;
+    Ok(settings
+        .server
+        .trackers
+        .iter()
+        .filter_map(|tracker| {
+            crate::motion::reported_track(tracker).map(|(kind, points)| TrackGuide {
+                id: tracker.id,
+                name: tracker.name.clone(),
+                kind,
+                points,
+            })
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub fn get_server_status(state: State<AppState>) -> Result<ServerStatus, String> {
     let server = state.server.lock().map_err(|e| e.to_string())?;
@@ -97,6 +127,12 @@ pub fn update_trackers(
     for tracker in &trackers {
         if !seen.insert(tracker.id) {
             return Err(format!("Duplicate tracker id {}", tracker.id));
+        }
+        if tracker.motion.has_non_finite_linear_params() {
+            return Err(format!(
+                "Tracker \"{}\" (id {}): linear start, end and speed must be finite numbers",
+                tracker.name, tracker.id
+            ));
         }
     }
     with_settings(&state, |s| s.server.trackers = trackers)

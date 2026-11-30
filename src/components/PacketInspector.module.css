@@ -124,3 +124,25 @@
   color: var(--color-warn);
   font-size: var(--text-sm);
 }
+
+/* The detail pane shows a single captured packet — its age keeps it from
+   reading as a live value. */
+.detailMeta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.detailRoot {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.agedOut {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}

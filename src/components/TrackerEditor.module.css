@@ -69,6 +69,23 @@
   white-space: pre;
 }
 
+/* Blacked out by dropout: the numbers keep moving, but nothing is on the wire.
+   Muted rather than hidden — the motion is still worth watching, it just isn't
+   what a receiver sees. */
+.liveMuted {
+  color: var(--color-muted);
+}
+
+.dropoutChip {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 0.35em;
+}
+
 /* Right-justified; when the live readout renders, its auto margin does the
    pushing instead so the readout stays snug against the button. */
 .remove {
@@ -104,4 +121,9 @@
 .axisLabel {
   text-transform: uppercase;
   color: var(--color-muted);
+}
+
+.derived {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
 }

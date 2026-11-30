@@ -6,7 +6,7 @@
 //! deterministic: per-axis sums of incommensurate sines with phases hashed
 //! from the tracker id.
 
-use crate::models::{Dropout, MotionPattern, OriMode, TrackerConfig};
+use crate::models::{Dropout, MotionPattern, OriMode, TrackGuideKind, TrackerConfig};
 use std::f32::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -253,6 +253,94 @@ pub fn compute_motion(config: &TrackerConfig, t: f32) -> Kinematics {
             }
             k
         }
+
+        MotionPattern::Linear {
+            axis,
+            start_m,
+            end_m,
+            speed_mps,
+        } => {
+            let Some(len) = linear_travel(start_m, end_m, *speed_mps) else {
+                return Kinematics::at_rest([0.0; 3]);
+            };
+            // Triangle-wave progress along the track, smoothstep-eased. The
+            // sign of dp_dt flips on the return leg so SPEED points backwards
+            // when the track runs back towards its start.
+            let leg_time = len / speed_mps;
+            let cycle = 2.0 * leg_time;
+            let tau = t.rem_euclid(cycle);
+            let outbound = tau <= leg_time;
+            let p = if outbound {
+                tau / leg_time
+            } else {
+                (cycle - tau) / leg_time
+            };
+            let dp_dt = if outbound { 1.0 } else { -1.0 } / leg_time;
+
+            let i = axis.index();
+            let mut k = Kinematics::at_rest([0.0; 3]);
+            k.pos[i] = len * smoothstep(p);
+            k.vel[i] = len * smoothstep_derivative(p) * dp_dt;
+            k.accel[i] = len * smoothstep_second_derivative(p) * dp_dt * dp_dt;
+            let mut target = [0.0; 3];
+            target[i] = if outbound { len } else { 0.0 };
+            k.target = Some(target);
+            k
+        }
+    }
+}
+
+/// Travel length of a `Linear` track (the endpoint distance), or `None` when
+/// the config can't move: zero-length, non-positive speed, or any non-finite
+/// length/speed. Shared by `compute_motion` and `reported_track` so the drawn
+/// guide and the generated motion agree on what counts as degenerate.
+fn linear_travel(start_m: &[f32; 3], end_m: &[f32; 3], speed_mps: f32) -> Option<f32> {
+    let d = [
+        end_m[0] - start_m[0],
+        end_m[1] - start_m[1],
+        end_m[2] - start_m[2],
+    ];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    (len.is_finite() && len > f32::EPSILON && speed_mps.is_finite() && speed_mps > 0.0)
+        .then_some(len)
+}
+
+/// The polyline the tracker's *reported* positions trace, for drawing a
+/// reference track in the plot, tagged with the kind of path it is. `None`
+/// when the path isn't a polyline.
+///
+/// `Linear` goes through the same `linear_travel` as `compute_motion`, and
+/// `Waypoint` mirrors the segments it walks, so the drawn guide cannot disagree
+/// with the motion. Note this is reported space, not config space: `Linear`
+/// reports travelled distance on one axis, so its guide runs from the origin to
+/// `len` along that axis, not from `start_m` to `end_m`.
+pub fn reported_track(config: &TrackerConfig) -> Option<(TrackGuideKind, Vec<[f32; 3]>)> {
+    match &config.motion {
+        MotionPattern::Linear {
+            axis,
+            start_m,
+            end_m,
+            speed_mps,
+        } => {
+            let len = linear_travel(start_m, end_m, *speed_mps)?;
+            let mut far = [0.0; 3];
+            far[axis.index()] = len;
+            Some((TrackGuideKind::Linear, vec![[0.0; 3], far]))
+        }
+        MotionPattern::Waypoint {
+            points, ping_pong, ..
+        } => {
+            if points.len() < 2 {
+                return None;
+            }
+            let mut track = points.clone();
+            // Same closing segment compute_motion walks when it isn't reflecting.
+            if !ping_pong {
+                track.push(points[0]);
+            }
+            Some((TrackGuideKind::Waypoint, track))
+        }
+        _ => None,
     }
 }
 
@@ -483,6 +571,268 @@ mod tests {
         let peak_z = compute_motion(&config_z, 1.0);
         assert!((peak_z.pos[0] - 1.0).abs() < 1e-3);
         assert!(peak_z.pos[2] > 3.0);
+    }
+
+    fn linear(axis: Axis, start_m: [f32; 3], end_m: [f32; 3], speed_mps: f32) -> TrackerConfig {
+        tracker(MotionPattern::Linear {
+            axis,
+            start_m,
+            end_m,
+            speed_mps,
+        })
+    }
+
+    #[test]
+    fn linear_reports_scalar_distance_on_one_axis() {
+        // 10 m of travel at 1 m/s → 10 s per leg, 20 s per cycle.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 1.0);
+        assert_analytic_derivatives(&config, &[0.7, 3.0, 9.4, 12.5, 18.2]);
+
+        for &t in &[0.0, 20.0, 40.0] {
+            assert!(compute_motion(&config, t).pos[0].abs() < 1e-3, "t={t}");
+        }
+        // Half a cycle in, it is parked at the far end.
+        assert!((compute_motion(&config, 10.0).pos[0] - 10.0).abs() < 1e-3);
+
+        // Off-axis components are hard zero, the on-axis value stays in 0..=L,
+        // and the base position (1,2,3) never leaks through.
+        for step in 0..200 {
+            let k = compute_motion(&config, step as f32 * 0.1);
+            assert_eq!([k.pos[1], k.pos[2]], [0.0, 0.0]);
+            assert_eq!([k.vel[1], k.vel[2]], [0.0, 0.0]);
+            assert_eq!([k.accel[1], k.accel[2]], [0.0, 0.0]);
+            assert!((-1e-3..=10.0 + 1e-3).contains(&k.pos[0]));
+        }
+
+        // Same travel, reported on Z instead.
+        let on_z = linear(Axis::Z, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 1.0);
+        let k = compute_motion(&on_z, 10.0);
+        assert_eq!([k.pos[0], k.pos[1]], [0.0, 0.0]);
+        assert!((k.pos[2] - 10.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn linear_length_is_the_diagonal() {
+        // (0,0,0) → (10,10,0) is √200 ≈ 14.142 m of track, not 10.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 10.0, 0.0], 2.0);
+        let len = 200f32.sqrt();
+        let leg = len / 2.0;
+        assert!((compute_motion(&config, leg).pos[0] - len).abs() < 1e-3);
+        assert!(compute_motion(&config, 2.0 * leg).pos[0].abs() < 1e-3);
+        // Peak speed is 1.5× the average, average being what speed_mps means.
+        let peak = compute_motion(&config, leg / 2.0).vel[0];
+        assert!((peak - 3.0).abs() < 1e-3, "peak speed {peak}");
+    }
+
+    #[test]
+    fn linear_velocity_reverses_and_target_flips() {
+        let config = linear(Axis::Y, [0.0, 0.0, 0.0], [6.0, 0.0, 0.0], 1.0);
+        // Leg time 6 s: outbound heads for 6.0, return heads for 0.0.
+        let out = compute_motion(&config, 3.0);
+        assert!(out.vel[1] > 0.0);
+        assert_eq!(out.target, Some([0.0, 6.0, 0.0]));
+        let back = compute_motion(&config, 9.0);
+        assert!(back.vel[1] < 0.0);
+        assert_eq!(back.target, Some([0.0; 3]));
+        // Eased to a stop at both ends.
+        assert!(compute_motion(&config, 0.0).vel[1].abs() < 1e-4);
+        assert!(compute_motion(&config, 6.0).vel[1].abs() < 1e-4);
+    }
+
+    #[test]
+    fn linear_degenerate_configs_rest_at_zero() {
+        let zero_length = linear(Axis::X, [4.0, 5.0, 6.0], [4.0, 5.0, 6.0], 1.0);
+        let stopped = linear(Axis::X, [0.0, 0.0, 0.0], [0.0, 10.0, 0.0], 0.0);
+        for config in [zero_length, stopped] {
+            let k = compute_motion(&config, 7.5);
+            assert_eq!(k.pos, [0.0; 3]);
+            assert_eq!(k.vel, [0.0; 3]);
+            assert_eq!(k.accel, [0.0; 3]);
+            assert_eq!(k.target, None);
+        }
+    }
+
+    /// Sweep `compute_motion` on a fixed sample grid, the way the engine and
+    /// the UI poll do, and return the observed (min, max) on one axis.
+    fn sweep(config: &TrackerConfig, axis: usize, rate_hz: u32, seconds: f32) -> (f32, f32) {
+        let mut min = f32::INFINITY;
+        let mut max = f32::NEG_INFINITY;
+        for n in 0..(rate_hz as f32 * seconds) as u32 {
+            let pos = compute_motion(config, n as f32 / rate_hz as f32).pos[axis];
+            min = min.min(pos);
+            max = max.max(pos);
+        }
+        (min, max)
+    }
+
+    /// Sampled at the engine's 60 Hz grid and at the 30 Hz readout rate, the
+    /// generator reaches both ends of the track, including a track whose
+    /// turnarounds never land on a sample instant. Anything that hides the
+    /// ends from a stream is therefore downstream of this function (e.g. the
+    /// dropout gate; see `phase_locked_dropout_hides_the_turnarounds`).
+    #[test]
+    fn linear_sampled_stream_reaches_both_endpoints() {
+        // The engine's own grid: 60 Hz, three full out-and-back cycles.
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        let (min, max) = sweep(&config, 0, 60, 60.0);
+        assert!(min <= 1e-3, "never reached the start: min {min}");
+        assert!(max >= 10.0 - 1e-3, "never reached the end: max {max}");
+
+        // A track whose turnarounds never land on a sample instant, sampled at
+        // the 30 Hz live-readout rate: still within a millimetre of both ends.
+        let awkward = linear(Axis::X, [0.0, 0.0, 0.0], [7.37, 0.0, 0.0], 1.13);
+        let (min, max) = sweep(&awkward, 0, 30, 120.0);
+        assert!(min <= 1e-3, "never reached the start: min {min}");
+        assert!(max >= 7.37 - 1e-3, "never reached the end: max {max}");
+    }
+
+    /// A dropout whose interval equals the leg time blacks out the same slice
+    /// of every leg, forever.
+    ///
+    /// With a 10 s leg (10 m at 1 m/s) and a dropout every 10 s for 2 s,
+    /// `is_transmitting` passes `[0,8)` of each window, so each leg is cut at
+    /// p = 0.8 and p = 0.2. The last value a receiver sees before each blackout
+    /// is 10*smoothstep(0.8) = 8.96 outbound and 10*smoothstep(0.2) = 1.04 on
+    /// the return; holding it through the gap reads as a turnaround short of
+    /// the real end. The displayed-stream consequence is tested in
+    /// `server_engine`; this pins the gate arithmetic.
+    #[test]
+    fn phase_locked_dropout_hides_the_turnarounds() {
+        let mut config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        config.dropout = Some(Dropout { interval_s: 10.0, duration_s: 2.0 });
+
+        // Outbound leg: transmitted up to p = 0.8, then dark through the top.
+        // 8.96 is the value *at* the boundary — 10·smoothstep(0.8) — which is
+        // the ceiling the stream approaches; the last 60 Hz sample lands just
+        // under it.
+        let at_boundary = compute_motion(&config, 8.0).pos[0];
+        assert!((at_boundary - 8.96).abs() < 1e-3, "boundary value: {at_boundary}");
+        let last_up = compute_motion(&config, 8.0 - 1.0 / 60.0).pos[0];
+        assert!(
+            (8.90..=8.96).contains(&last_up),
+            "last transmitted value climbing: {last_up}"
+        );
+        for n in 0..120 {
+            let t = 8.0 + n as f32 / 60.0; // [8,10): the whole approach to 10 m
+            assert!(!is_transmitting(config.dropout, t), "t={t} should be dark");
+        }
+
+        // Return leg: dark again through the approach to 0. Same story at the
+        // bottom — 10·smoothstep(0.2) = 1.04 is the floor, approached from above.
+        let at_boundary = compute_motion(&config, 18.0).pos[0];
+        assert!((at_boundary - 1.04).abs() < 1e-3, "boundary value: {at_boundary}");
+        let last_down = compute_motion(&config, 18.0 - 1.0 / 60.0).pos[0];
+        assert!(
+            (1.04..=1.10).contains(&last_down),
+            "last transmitted value descending: {last_down}"
+        );
+        for n in 0..120 {
+            let t = 18.0 + n as f32 / 60.0;
+            assert!(!is_transmitting(config.dropout, t), "t={t} should be dark");
+        }
+
+        // The blackout lands on the same phase every cycle — never drifts.
+        for cycle in 0..5 {
+            let t = cycle as f32 * 20.0 + 9.0;
+            assert!(!is_transmitting(config.dropout, t), "cycle {cycle} drifted");
+        }
+    }
+
+    /// An interval that isn't commensurate with the cycle walks the blackout
+    /// around the motion, so the endpoints survive on most passes.
+    #[test]
+    fn unlocked_dropout_still_shows_the_endpoints() {
+        let mut config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        config.dropout = Some(Dropout { interval_s: 7.0, duration_s: 1.5 });
+
+        let mut min = f32::INFINITY;
+        let mut max = f32::NEG_INFINITY;
+        for n in 0..(60 * 140) {
+            let t = n as f32 / 60.0;
+            if !is_transmitting(config.dropout, t) {
+                continue;
+            }
+            let pos = compute_motion(&config, t).pos[0];
+            min = min.min(pos);
+            max = max.max(pos);
+        }
+        assert!(min <= 1e-3, "start never transmitted: {min}");
+        assert!(max >= 10.0 - 1e-3, "end never transmitted: {max}");
+    }
+
+    /// The drawn guide is the geometry the tracker actually reports: every
+    /// sampled position lies on it and both ends are attained, so the plot
+    /// can't hold its own opinion about where the track is.
+    #[test]
+    fn reported_track_matches_the_generator() {
+        let config = linear(Axis::X, [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        let (kind, track) = reported_track(&config).expect("linear has a track");
+        assert_eq!(kind, TrackGuideKind::Linear);
+        assert_eq!(track, vec![[0.0; 3], [10.0, 0.0, 0.0]]);
+
+        // Every sampled position lies on the guide, and both ends are attained.
+        let (min, max) = sweep(&config, 0, 60, 40.0);
+        assert!((min - track[0][0]).abs() < 1e-3, "min {min}");
+        assert!((max - track[1][0]).abs() < 1e-3, "max {max}");
+
+        // Reported space, not config space: endpoints off-axis still put the
+        // guide on `axis`, matching where compute_motion writes the scalar.
+        let diagonal = linear(Axis::Z, [0.0, 0.0, 0.0], [10.0, 10.0, 0.0], 1.0);
+        let (_, track) = reported_track(&diagonal).expect("linear has a track");
+        let len = 200f32.sqrt();
+        assert!((track[1][2] - len).abs() < 1e-3, "guide end {:?}", track[1]);
+        assert_eq!([track[1][0], track[1][1]], [0.0, 0.0]);
+
+        // Degenerate configs draw nothing rather than a zero-length stub.
+        assert!(reported_track(&linear(Axis::X, [0.0; 3], [0.0; 3], 1.0)).is_none());
+        assert!(reported_track(&tracker(MotionPattern::Manual)).is_none());
+    }
+
+    #[test]
+    fn linear_non_finite_configs_rest_with_finite_kinematics() {
+        let inf = f32::INFINITY;
+        let configs = [
+            linear(Axis::X, [0.0; 3], [inf, 0.0, 0.0], 1.0),
+            linear(Axis::X, [0.0; 3], [f32::NAN, 0.0, 0.0], 1.0),
+            linear(Axis::X, [-inf, 0.0, 0.0], [inf, 0.0, 0.0], 1.0),
+            linear(Axis::X, [0.0; 3], [1e30, 0.0, 0.0], 1.0),
+            linear(Axis::X, [0.0; 3], [10.0, 0.0, 0.0], inf),
+            linear(Axis::X, [0.0; 3], [10.0, 0.0, 0.0], f32::NAN),
+        ];
+        for config in configs {
+            for &t in &[0.0, 3.3, 1000.0] {
+                let k = compute_motion(&config, t);
+                assert_eq!(k.pos, [0.0; 3], "{:?}", config.motion);
+                assert_eq!(k.vel, [0.0; 3]);
+                assert_eq!(k.accel, [0.0; 3]);
+                assert_eq!(k.target, None);
+            }
+            assert!(reported_track(&config).is_none(), "{:?}", config.motion);
+        }
+    }
+
+    #[test]
+    fn reported_track_waypoint_polyline() {
+        let points = vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 0.0, 3.0]];
+        let waypoint = |points: Vec<[f32; 3]>, ping_pong: bool| {
+            tracker(MotionPattern::Waypoint { points, speed_mps: 1.0, ping_pong })
+        };
+
+        // Looping: the closing segment back to the first point is drawn.
+        let (kind, track) = reported_track(&waypoint(points.clone(), false)).expect("track");
+        assert_eq!(kind, TrackGuideKind::Waypoint);
+        let mut closed = points.clone();
+        closed.push(points[0]);
+        assert_eq!(track, closed);
+
+        // Ping-pong reflects instead of closing: exactly the points.
+        let (kind, track) = reported_track(&waypoint(points.clone(), true)).expect("track");
+        assert_eq!(kind, TrackGuideKind::Waypoint);
+        assert_eq!(track, points);
+
+        // Fewer than two points is not a path.
+        assert!(reported_track(&waypoint(vec![[1.0; 3]], true)).is_none());
+        assert!(reported_track(&waypoint(vec![], false)).is_none());
     }
 
     #[test]
