@@ -1,7 +1,8 @@
 import type { Axis, MotionPattern, OriMode, TrackerConfig, Vec3 } from "../types.ts";
-import { useLivePosition } from "../lib/liveStore.ts";
+import { useLiveTracker } from "../lib/liveStore.ts";
 import { Button } from "../ui/components/Button.tsx";
 import { Close } from "../ui/components/glyphs.tsx";
+import { cx } from "../ui/components/cx.ts";
 import { Input } from "../ui/components/Input.tsx";
 import { Label } from "../ui/components/Label.tsx";
 import {
@@ -18,6 +19,20 @@ import styles from "./TrackerEditor.module.css";
 const AXES: Axis[] = ["x", "y", "z"];
 const POSITION_RANGE_M = 10;
 
+/**
+ * Default dropout. An interval equal to (or evenly dividing) a linear track's
+ * leg time blacks out the same slice of every leg; the default linear track is
+ * 10 m at 1 m/s = 10 s legs, so the default interval is chosen not to line up
+ * with it. Only a default: other track lengths can still line up.
+ */
+const DEFAULT_DROPOUT = { intervalS: 7, durationS: 1.5 };
+
+/** Mirrors the backend's length computation in src-tauri/src/motion.rs; keep in step. */
+function linearLengthM(startM: Vec3, endM: Vec3): number {
+  const [dx, dy, dz] = [0, 1, 2].map((i) => endM[i] - startM[i]);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
 interface TrackerEditorProps {
   tracker: TrackerConfig;
   onChange: (tracker: TrackerConfig) => void;
@@ -32,9 +47,19 @@ interface TrackerEditorProps {
  * (~13 KB per slider re-render, WebKit macOS).
  */
 function LiveReadout({ id }: { id: number }) {
-  const livePosition = useLivePosition(id);
-  if (!livePosition) return null;
-  return <code className={styles.live}>{livePosition.map(formatMeters).join("  ")}</code>;
+  const live = useLiveTracker(id);
+  if (!live) return null;
+  // Position keeps advancing during a dropout blackout while nothing is
+  // transmitted, so the readout is muted and tagged "dropout" to show it is
+  // not what receivers see.
+  return (
+    <>
+      <code className={cx(styles.live, !live.transmitting && styles.liveMuted)}>
+        {live.position.map(formatMeters).join("  ")}
+      </code>
+      {live.transmitting ? null : <span className={styles.dropoutChip}>dropout</span>}
+    </>
+  );
 }
 
 function defaultMotion(type: string): MotionPattern {
@@ -274,8 +299,7 @@ function MotionParams({
     case "linear": {
       // The endpoints only set the travel length — the tracker reports that
       // distance as a scalar — so show the length the two of them work out to.
-      const [dx, dy, dz] = [0, 1, 2].map((i) => motion.endM[i] - motion.startM[i]);
-      const lengthM = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const lengthM = linearLengthM(motion.startM, motion.endM);
       return (
         <div className={styles.paramsStack}>
           <div className={styles.params}>
@@ -442,7 +466,7 @@ export function TrackerEditor({
           checked={dropout !== null}
           aria-label={`${tracker.name} dropout`}
           onCheckedChange={(on) =>
-            onChange({ ...tracker, dropout: on ? { intervalS: 10, durationS: 2 } : null })
+            onChange({ ...tracker, dropout: on ? { ...DEFAULT_DROPOUT } : null })
           }
         />
         {dropout ? (

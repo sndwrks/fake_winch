@@ -72,6 +72,19 @@ export interface ClientStatus {
 export interface LiveTracker {
   id: number;
   position: Vec3;
+  /** False during a dropout blackout — the position is still advancing, but
+      nothing is on the wire. See models.rs. */
+  transmitting: boolean;
+}
+
+/** A tracker's reported path, drawn in the plot as a reference track. */
+export interface TrackGuide {
+  id: number;
+  name: string;
+  kind: "linear" | "waypoint";
+  /** Polyline in reported space — for linear that is origin → len·axis, not
+      startM → endM. See motion.rs reported_track. */
+  points: Vec3[];
 }
 
 export interface TrackerData {

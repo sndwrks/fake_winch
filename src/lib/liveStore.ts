@@ -1,20 +1,20 @@
 import { useSyncExternalStore } from "react";
-import type { Vec3 } from "../types.ts";
+import type { LiveTracker } from "../types.ts";
 
 /**
- * Live tracker positions outside React state.
+ * Live tracker samples outside React state.
  *
  * The 30 Hz poll publishes here and only the per-tracker readouts
- * (useLivePosition) re-render. Routing this through useState re-rendered
+ * (useLiveTracker) re-render. Routing this through useState re-rendered
  * every TrackerEditor — and re-rendering Radix sliders at 30 Hz leaks
  * WebContent memory at ~MB/s inside WebKit (macOS WKWebView).
  */
-const positions = new Map<number, Vec3>();
+const samples = new Map<number, LiveTracker>();
 const listeners = new Set<() => void>();
 
-export function publishLivePositions(next: ReadonlyMap<number, Vec3>) {
-  positions.clear();
-  for (const [id, position] of next) positions.set(id, position);
+export function publishLiveTrackers(next: readonly LiveTracker[]) {
+  samples.clear();
+  for (const tracker of next) samples.set(tracker.id, tracker);
   for (const listener of listeners) listener();
 }
 
@@ -25,6 +25,6 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useLivePosition(id: number): Vec3 | undefined {
-  return useSyncExternalStore(subscribe, () => positions.get(id));
+export function useLiveTracker(id: number): LiveTracker | undefined {
+  return useSyncExternalStore(subscribe, () => samples.get(id));
 }

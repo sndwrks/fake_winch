@@ -73,6 +73,21 @@ pub enum MotionPattern {
     },
 }
 
+impl MotionPattern {
+    /// True for a `Linear` pattern with any non-finite `start_m`, `end_m` or
+    /// `speed_mps`. Such values serialize to JSON `null` and make the saved
+    /// settings unparseable, so they are rejected before being stored.
+    pub fn has_non_finite_linear_params(&self) -> bool {
+        match self {
+            MotionPattern::Linear { start_m, end_m, speed_mps, .. } => {
+                !speed_mps.is_finite()
+                    || start_m.iter().chain(end_m.iter()).any(|v| !v.is_finite())
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OriMode {
@@ -202,6 +217,30 @@ pub struct ClientStatus {
 pub struct LiveTracker {
     pub id: u16,
     pub position: [f32; 3],
+    /// False while a dropout blackout is suppressing this tracker. The position
+    /// keeps advancing — the motion generators are pure functions of time and
+    /// don't pause — but nothing is on the wire, so a readout that ignores this
+    /// shows a sweep no receiver can see.
+    pub transmitting: bool,
+}
+
+/// What sort of path a `TrackGuide` draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackGuideKind {
+    Linear,
+    Waypoint,
+}
+
+/// A tracker's reported path, for drawing a reference track in the plot.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackGuide {
+    pub id: u16,
+    pub name: String,
+    pub kind: TrackGuideKind,
+    /// Polyline in reported space — see `motion::reported_track`.
+    pub points: Vec<[f32; 3]>,
 }
 
 /// One tracker as accumulated by the client from INFO + DATA packets.
@@ -250,4 +289,26 @@ pub struct PacketRecord {
     pub root: String,
     pub hex: Vec<String>,
     pub tree: Option<crate::psn::decode::ChunkNode>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn linear(start_m: [f32; 3], end_m: [f32; 3], speed_mps: f32) -> MotionPattern {
+        MotionPattern::Linear { axis: Axis::X, start_m, end_m, speed_mps }
+    }
+
+    #[test]
+    fn non_finite_linear_params_are_detected() {
+        let ok = [0.0, 1.0, 2.0];
+        assert!(!linear(ok, ok, 1.0).has_non_finite_linear_params());
+        assert!(linear([f32::NAN, 0.0, 0.0], ok, 1.0).has_non_finite_linear_params());
+        assert!(linear(ok, [0.0, f32::INFINITY, 0.0], 1.0).has_non_finite_linear_params());
+        assert!(linear(ok, [0.0, 0.0, f32::NEG_INFINITY], 1.0).has_non_finite_linear_params());
+        assert!(linear(ok, ok, f32::INFINITY).has_non_finite_linear_params());
+        assert!(linear(ok, ok, f32::NAN).has_non_finite_linear_params());
+        // Scoped to Linear: other patterns are not inspected.
+        assert!(!MotionPattern::Manual.has_non_finite_linear_params());
+    }
 }

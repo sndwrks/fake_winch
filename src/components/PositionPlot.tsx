@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { SourceSnapshot, TrackerData } from "../types.ts";
+import type { SourceSnapshot, TrackerData, TrackGuide } from "../types.ts";
 import { STALE_AFTER_MS } from "../types.ts";
 import { Button } from "../ui/components/Button.tsx";
 import { Input } from "../ui/components/Input.tsx";
@@ -13,6 +13,10 @@ const MAX_POINTS = 128;
 const ISO_DIRECTION = new THREE.Vector3(1, 1, 1).normalize();
 const CAMERA_DISTANCE = 100; // ortho: distance only needs to clear the frustum
 const TRAIL_LENGTH = 120; // samples ≈ 2 s at 60 fps
+const NO_GUIDES: TrackGuide[] = []; // stable identity for the default prop
+
+/** How far guide lines sink toward the background — dimmer than the dots. */
+const GUIDE_FADE = 0.55;
 
 /** How far the grid color sinks toward the background (0 = full rule color). */
 const GRID_FADE = 0.1;
@@ -34,6 +38,14 @@ interface Trail {
   length: number; // valid samples
 }
 
+interface GuideLabel {
+  key: string;
+  text: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
 interface SceneHandle {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
@@ -44,6 +56,12 @@ interface SceneHandle {
   grid: THREE.GridHelper;
   axes: THREE.AxesHelper;
   gridColor: THREE.Color;
+  guideColor: THREE.Color;
+  guideGroup: THREE.Group;
+  endpoints: THREE.InstancedMesh;
+  endpointGeometry: THREE.BufferGeometry;
+  endpointMaterial: THREE.MeshBasicMaterial;
+  guideLabels: GuideLabel[];
   palette: THREE.Color[];
   paletteStale: THREE.Color[];
   rangeM: number;
@@ -57,9 +75,11 @@ function readToken(el: HTMLElement, name: string): string {
 function rebuildGrid(handle: SceneHandle) {
   handle.scene.remove(handle.grid);
   handle.grid.dispose();
+  // Divisions capped: the ± m input is unbounded, and a typed 200 would
+  // otherwise rebuild 400 lines on every range change.
   handle.grid = new THREE.GridHelper(
     handle.rangeM * 2,
-    handle.rangeM * 2,
+    Math.min(Math.round(handle.rangeM * 2), 40),
     handle.gridColor,
     handle.gridColor,
   );
@@ -72,9 +92,91 @@ function applyTheme(handle: SceneHandle, el: HTMLElement) {
   // Sink the grid toward the background so it reads as a faint floor, not lines.
   handle.gridColor.set(readToken(el, "--color-rule")).lerp(background, GRID_FADE);
   rebuildGrid(handle);
+  // Guides are scenery, not data: sink them well toward the background so a
+  // dot sitting on the track still reads as the brighter thing.
+  handle.guideColor.set(readToken(el, "--color-accent")).lerp(background, GUIDE_FADE);
+  handle.guideGroup.traverse((object) => {
+    const material = (object as THREE.Line).material as THREE.LineBasicMaterial | undefined;
+    if (material?.color) material.color.copy(handle.guideColor);
+  });
+  handle.endpointMaterial.color.copy(handle.guideColor);
   handle.palette = PALETTE_TOKENS.map((token) => new THREE.Color(readToken(el, token)));
   // Stale dots fade toward the background rather than using per-instance alpha.
   handle.paletteStale = handle.palette.map((c) => c.clone().lerp(background, 0.75));
+}
+
+/** Dispose every guide line and empty the group. */
+function clearGuides(handle: SceneHandle) {
+  for (const child of [...handle.guideGroup.children]) {
+    const line = child as THREE.Line;
+    handle.guideGroup.remove(line);
+    line.geometry.dispose();
+    (line.material as THREE.Material).dispose();
+  }
+  handle.endpoints.count = 0;
+  handle.guideLabels = [];
+}
+
+/**
+ * Draw the configured tracks as dim polylines with a marker at every vertex,
+ * and precompute the endpoint labels for linear tracks.
+ *
+ * Rebuild, not update: guides change only when the config does. The marker
+ * mesh is sized to the total vertex count (regrown only when too small); its
+ * geometry and material are shared and disposed at unmount.
+ */
+function buildGuides(handle: SceneHandle, guides: TrackGuide[]) {
+  clearGuides(handle);
+
+  const drawn = guides.filter((guide) => guide.points.length >= 2);
+  const total = drawn.reduce((sum, guide) => sum + guide.points.length, 0);
+  if (total > handle.endpoints.instanceMatrix.count) {
+    handle.scene.remove(handle.endpoints);
+    handle.endpoints.dispose();
+    handle.endpoints = new THREE.InstancedMesh(
+      handle.endpointGeometry,
+      handle.endpointMaterial,
+      total,
+    );
+    handle.endpoints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    handle.endpoints.count = 0;
+    handle.scene.add(handle.endpoints);
+  }
+
+  const matrix = new THREE.Matrix4();
+  const labels: GuideLabel[] = [];
+  let markers = 0;
+  for (const guide of drawn) {
+    const positions = new Float32Array(guide.points.length * 3);
+    guide.points.forEach((point, i) => positions.set(point, i * 3));
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({ color: handle.guideColor });
+    const line = new THREE.Line(geometry, material);
+    line.frustumCulled = false;
+    handle.guideGroup.add(line);
+
+    guide.points.forEach((point, i) => {
+      matrix.setPosition(point[0], point[1], point[2]);
+      handle.endpoints.setMatrixAt(markers, matrix);
+      markers += 1;
+      // Only a linear track's two ends need a number; a linear track runs
+      // along one axis, so the largest-magnitude component carries it.
+      if (guide.kind === "linear") {
+        const along = point.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+        labels.push({
+          key: `g:${guide.id}:${i}`,
+          text: along.toFixed(2),
+          x: point[0],
+          y: point[1],
+          z: point[2],
+        });
+      }
+    });
+  }
+  handle.endpoints.count = markers;
+  handle.endpoints.instanceMatrix.needsUpdate = true;
+  handle.guideLabels = labels;
 }
 
 /** Rebuild range-dependent scene pieces (grid, axes, ortho frustum). */
@@ -95,7 +197,13 @@ function applyRange(handle: SceneHandle, rangeM: number, width: number, height: 
   scene.add(handle.axes);
 }
 
-export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
+export function PositionPlot({
+  sources,
+  guides = NO_GUIDES,
+}: {
+  sources: SourceSnapshot[];
+  guides?: TrackGuide[];
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const labelLayerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
@@ -103,6 +211,7 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
   const rangeRef = useRef(5);
   const trailsOnRef = useRef(false);
   const [rangeM, setRangeM] = useState(5);
+  const [autoRange, setAutoRange] = useState(true);
   const [trailsOn, setTrailsOn] = useState(false);
   const { resolvedTheme } = useTheme();
 
@@ -115,6 +224,22 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
   );
   rangeRef.current = rangeM;
   trailsOnRef.current = trailsOn;
+
+  // Auto mode sizes the frustum to the largest guide coordinate, known without
+  // sampling, so it is right before the first packet arrives. With no guides
+  // auto mode leaves the range alone. `fit` also counts live tracker positions
+  // (see fitRange).
+  const guideExtent = useMemo(() => {
+    let extent = 0;
+    for (const guide of guides) {
+      for (const point of guide.points) {
+        extent = Math.max(extent, Math.abs(point[0]), Math.abs(point[1]), Math.abs(point[2]));
+      }
+    }
+    return extent;
+  }, [guides]);
+  const fittedRange = Math.max(5, Math.ceil(guideExtent * 1.05));
+  const hasGuides = guides.length > 0;
 
   // One-time scene setup; data flows through refs, not React re-renders.
   useEffect(() => {
@@ -153,6 +278,19 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
     arrows.count = 0;
     scene.add(arrows);
 
+    // Reference tracks: the path the motion is configured to trace. Without
+    // one there is nothing in the scene to judge "it doesn't reach the end"
+    // against. Rebuilt in an effect when the config changes, never per frame.
+    const guideGroup = new THREE.Group();
+    scene.add(guideGroup);
+
+    const endpointGeometry = new THREE.SphereGeometry(0.12, 12, 8);
+    const endpointMaterial = new THREE.MeshBasicMaterial();
+    const endpoints = new THREE.InstancedMesh(endpointGeometry, endpointMaterial, 1);
+    endpoints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    endpoints.count = 0;
+    scene.add(endpoints);
+
     const handle: SceneHandle = {
       renderer,
       scene,
@@ -163,6 +301,12 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
       grid: new THREE.GridHelper(10, 10),
       axes: new THREE.AxesHelper(5),
       gridColor: new THREE.Color(),
+      guideColor: new THREE.Color(),
+      guideGroup,
+      endpoints,
+      endpointGeometry,
+      endpointMaterial,
+      guideLabels: [],
       palette: [new THREE.Color()],
       paletteStale: [new THREE.Color()],
       rangeM: rangeRef.current,
@@ -204,8 +348,8 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
         labelLayer.appendChild(label);
         labels.set(key, label);
       }
-      label.textContent = text;
-      label.className = className;
+      if (label.textContent !== text) label.textContent = text;
+      if (label.className !== className) label.className = className;
       projected.copy(labelWorld).project(camera);
       const x = ((projected.x + 1) / 2) * container.clientWidth;
       const y = ((1 - projected.y) / 2) * container.clientHeight;
@@ -321,6 +465,15 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
       positionLabel("ay", "+y", world.set(0, r, 0), styles.axisLabel);
       positionLabel("az", "+z", world.set(0, 0, r), styles.axisLabel);
 
+      // Linear-track endpoint labels, precomputed in buildGuides. Keys must
+      // join `seen` or the prune below deletes them every frame.
+      const guideLabels = handle.guideLabels;
+      for (let i = 0; i < guideLabels.length; i += 1) {
+        const g = guideLabels[i];
+        seen.add(g.key);
+        positionLabel(g.key, g.text, world.set(g.x, g.y, g.z), styles.axisLabel);
+      }
+
       for (const [key, label] of labels) {
         if (!seen.has(key)) {
           label.remove();
@@ -345,6 +498,11 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
       arrowMaterial.dispose();
       handle.grid.dispose();
       handle.axes.dispose();
+      clearGuides(handle);
+      scene.remove(handle.endpoints);
+      handle.endpoints.dispose();
+      endpointGeometry.dispose();
+      endpointMaterial.dispose();
       for (const key of [...trails.keys()]) dropTrail(key);
       renderer.dispose();
       renderer.domElement.remove();
@@ -361,6 +519,19 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
     if (handle && container) applyTheme(handle, container);
   }, [resolvedTheme]);
 
+  // Guides change only when the server config does; `guides` keeps its
+  // identity between polls, so this rebuilds on config edits only. Declared
+  // after the setup effect, so the handle exists on first mount.
+  useEffect(() => {
+    const handle = handleRef.current;
+    if (handle) buildGuides(handle, guides);
+  }, [guides]);
+
+  // Auto mode follows the guide extent, but only while there are guides.
+  useEffect(() => {
+    if (autoRange && hasGuides) setRangeM(fittedRange);
+  }, [autoRange, hasGuides, fittedRange]);
+
   // Range changes rebuild the frustum + grid.
   useEffect(() => {
     const handle = handleRef.current;
@@ -372,17 +543,25 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
 
   const resetView = () => handleRef.current?.controls.reset();
 
-  // The default ±5 m frustum clips anything larger: a 0..10 m linear track
-  // leaves the frame partway out and comes back, which reads as the motion
-  // turning around early. Snap the range to enclose every plotted point.
-  // User-triggered rather than continuous, so it never fights a typed range.
+  // Fit to the guide points and the current live positions. If the live
+  // positions are what set the range (or there are no guides), leave auto mode
+  // off so the auto effect cannot shrink it back; otherwise follow the guides.
   const fitRange = () => {
-    let extent = 0;
+    let liveExtent = 0;
     for (const { tracker } of flatRef.current) {
-      for (const coord of tracker.position) extent = Math.max(extent, Math.abs(coord));
+      for (const coord of tracker.position) liveExtent = Math.max(liveExtent, Math.abs(coord));
     }
+    if (hasGuides && liveExtent <= guideExtent) {
+      setRangeM(fittedRange);
+      setAutoRange(true);
+      return;
+    }
+    const extent = Math.max(liveExtent, guideExtent);
     setRangeM(Math.max(1, Math.ceil(extent * 1.05)));
+    setAutoRange(false);
   };
+
+  const hasTrackers = sources.some((source) => source.trackers.length > 0);
 
   return (
     <div className={styles.plot}>
@@ -400,10 +579,19 @@ export function PositionPlot({ sources }: { sources: SourceSnapshot[] }) {
           value={rangeM}
           onChange={(e) => {
             const value = e.target.valueAsNumber;
-            if (!Number.isNaN(value) && value > 0) setRangeM(value);
+            if (Number.isNaN(value) || value <= 0) return;
+            // A typed range is a deliberate choice; stop following the config.
+            setAutoRange(false);
+            setRangeM(value);
           }}
         />
-        <Button size="sm" onClick={fitRange} disabled={flatRef.current.length === 0}>
+        <Button
+          size="sm"
+          variant={autoRange ? "primary" : "default"}
+          aria-pressed={autoRange}
+          onClick={fitRange}
+          disabled={!hasGuides && !hasTrackers}
+        >
           fit
         </Button>
         <Button

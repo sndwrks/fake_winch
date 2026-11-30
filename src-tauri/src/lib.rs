@@ -36,6 +36,7 @@ pub fn run() {
             commands::server::get_server_status,
             commands::server::get_server_config,
             commands::server::get_live_positions,
+            commands::server::get_track_guides,
             commands::server::update_trackers,
             commands::server::set_tracker_position,
             commands::server::set_system_name,

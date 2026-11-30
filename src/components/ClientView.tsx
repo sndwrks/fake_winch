@@ -1,15 +1,37 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useRef, useState } from "react";
 import { useClient } from "../hooks/useClient.ts";
+import { usePoll } from "../hooks/usePoll.ts";
 import { Badge } from "../ui/components/Badge.tsx";
 import { Button } from "../ui/components/Button.tsx";
 import { PositionPlot } from "./PositionPlot.tsx";
 import { TrackerTable } from "./TrackerTable.tsx";
+import type { TrackGuide } from "../types.ts";
 import styles from "./ClientView.module.css";
 
 export function ClientView() {
   const { status, snapshot, start, stop } = useClient();
   const sources = snapshot?.sources ?? [];
   const totalPps = sources.reduce((sum, s) => sum + s.packetsPerSec, 0);
+
+  // Reference tracks for the plot. Config-derived, so they change only when the
+  // server config does: a slow poll, unlike the 33 ms position poll. They
+  // describe this app's own server and are empty while it is stopped; a remote
+  // source's paths are unknowable. State is set only when the payload changes
+  // so `guides` keeps a stable identity between config edits.
+  const [guides, setGuides] = useState<TrackGuide[]>([]);
+  const guidesJsonRef = useRef("[]");
+  usePoll(
+    async () => {
+      const next = await invoke<TrackGuide[]>("get_track_guides");
+      const json = JSON.stringify(next);
+      if (json === guidesJsonRef.current) return;
+      guidesJsonRef.current = json;
+      setGuides(next);
+    },
+    2000,
+    true,
+  );
 
   return (
     <section className={styles.view} aria-label="PSN client">
@@ -40,7 +62,7 @@ export function ClientView() {
         <div className={styles.table}>
           <TrackerTable sources={sources} />
         </div>
-        <PositionPlot sources={sources} />
+        <PositionPlot sources={sources} guides={guides} />
       </div>
     </section>
   );
