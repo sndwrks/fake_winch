@@ -59,6 +59,9 @@ npm run tauri build
 
 Installers land in `src-tauri/target/release/bundle/`.
 
+No Apple key needed. Local Mac builds are ad-hoc signed. Mac release builds
+get signed and notarized by the Release workflow.
+
 ## Test it
 
 ```bash
