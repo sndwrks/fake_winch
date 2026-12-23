@@ -3,7 +3,7 @@
 
 use crate::models::{ClientSnapshot, SourceSnapshot, TrackerData};
 use crate::psn::{self, decode::PsnPacket};
-use crate::state::{ClientSnapshotSlot, PacketLog, RawPacket, PACKET_LOG_CAPACITY};
+use crate::state::{next_packet_seq, ClientSnapshotSlot, PacketLog, RawPacket, PACKET_LOG_CAPACITY};
 
 use log::{info, warn};
 use socket2::{Domain, Protocol, Socket, Type};
@@ -202,6 +202,7 @@ pub async fn start(
                             log.pop_front();
                         }
                         log.push_back(RawPacket {
+                            seq: next_packet_seq(),
                             bytes: buf[..len].to_vec(),
                             src: src.to_string(),
                             received: Instant::now(),
