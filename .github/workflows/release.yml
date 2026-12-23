@@ -25,15 +25,19 @@ jobs:
   build:
     needs: get-version
     runs-on: ${{ matrix.os }}
+    # Holds the Apple signing secrets. Mac builds only; empty means no environment.
+    environment: ${{ matrix.environment }}
     strategy:
       matrix:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macos-arm64
+            environment: release-signing
           - os: macos-latest
             target: x86_64-apple-darwin
             label: macos-x64
+            environment: release-signing
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             label: windows-x64
@@ -74,7 +78,7 @@ jobs:
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
                       APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing repository secret: $name"
+              echo "::error::Missing release-signing environment secret: $name"
               missing=1
             fi
           done
